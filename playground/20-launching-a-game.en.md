@@ -36,6 +36,11 @@ When on, the runtime display returns to the ready screen automatically after res
 are shown — operators don't need to press a reset key between teams. Off keeps the
 results on screen until manually dismissed.
 
+## Score type {#launch.score-type}
+*Tracks only.* Picks how a team's final score is computed: typically either a percentage
+of correctly-found checkpoints, or a points total with a per-minute time malus. The
+exact options available come from the scenario's tracks configuration.
+
 ## Quick Launch {#launch.quick-launch}
 Saved launch presets let you start a configured game in one tap. With a single preset
 the button launches immediately; with several it opens a picker.

@@ -33,8 +33,22 @@ retiring hardware or moving it to a different client.
 
 ## In-game devices {#devices.in-game}
 *Playground only.* During a running game, the Game Devices modal groups your hardware
-into three buckets: in this game, paired and available to launch, and paired but
-offline. Each bucket gets its own actions.
+into three buckets — each with its own actions.
+
+## In this game {#devices.bucket-in-game}
+Devices that have joined the running launched game. Their punches feed scoring; you can
+tick them and run the **Play** / **Stop** video commands above to push synchronized
+playback to them.
+
+## Paired, available to launch {#devices.bucket-available}
+Devices paired with this client and online, but not yet in the current launched game.
+The per-row **Launch here** button queues a `join_game` command picked up on the next
+ping cycle (~10s).
+
+## Paired, offline {#devices.bucket-offline}
+Devices paired with this client that haven't checked in recently. Read-only — they'll
+move back into "available" automatically when they ping again. The relative timestamp
+shows how long since the last check-in.
 
 ## Launching to devices {#devices.launch}
 You can launch a game to one or several paired devices at once; each runs the same

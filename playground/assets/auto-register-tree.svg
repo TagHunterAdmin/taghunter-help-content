@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 580" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="900" height="580" fill="#0f172a"/>
+
+  <!-- connectors -->
+  <g stroke="#94a3b8" stroke-width="2" fill="none">
+    <!-- root down to split -->
+    <path d="M450 78 L450 116"/>
+    <!-- split to two branches -->
+    <path d="M230 116 L670 116"/>
+    <path d="M230 116 L230 152"/>
+    <path d="M670 116 L670 152"/>
+    <!-- self-register down to its split -->
+    <path d="M230 210 L230 250"/>
+    <path d="M140 250 L360 250"/>
+    <path d="M140 250 L140 286"/>
+    <path d="M360 250 L360 286"/>
+  </g>
+
+  <!-- root: umbrella -->
+  <g>
+    <rect x="360" y="24" width="180" height="54" rx="10" fill="#2563eb"/>
+    <text x="450" y="50" text-anchor="middle" fill="#ffffff" font-size="16" font-weight="700">Auto register team</text>
+    <text x="450" y="68" text-anchor="middle" fill="#dbeafe" font-size="11">teams form on first bip</text>
+  </g>
+
+  <!-- "pick one (or neither)" hint -->
+  <text x="450" y="110" text-anchor="middle" fill="#fbbf24" font-size="11" font-style="italic">choose one — or neither (silent auto-name)</text>
+
+  <!-- branch A: self-register -->
+  <g>
+    <rect x="110" y="152" width="240" height="58" rx="10" fill="#1e293b" stroke="#3b82f6" stroke-width="2"/>
+    <text x="230" y="178" text-anchor="middle" fill="#ffffff" font-size="15" font-weight="600">Self-register team names</text>
+    <text x="230" y="197" text-anchor="middle" fill="#94a3b8" font-size="11">players type their own name on first bip</text>
+  </g>
+
+  <!-- branch B: name pools -->
+  <g>
+    <rect x="540" y="152" width="240" height="58" rx="10" fill="#1e293b" stroke="#3b82f6" stroke-width="2"/>
+    <text x="660" y="178" text-anchor="middle" fill="#ffffff" font-size="15" font-weight="600">Use name pools</text>
+    <text x="660" y="197" text-anchor="middle" fill="#94a3b8" font-size="11">random name from the scenario's audience</text>
+  </g>
+
+  <!-- self-register child 1: random name -->
+  <g>
+    <rect x="40" y="288" width="200" height="74" rx="10" fill="#334155"/>
+    <text x="140" y="312" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="600">Add random name option</text>
+    <text x="140" y="332" text-anchor="middle" fill="#cbd5e1" font-size="10">a "Choose my team name</text>
+    <text x="140" y="346" text-anchor="middle" fill="#cbd5e1" font-size="10">for me" button (re-rollable)</text>
+  </g>
+
+  <!-- self-register child 2: language choice (with flag glyphs) -->
+  <g>
+    <rect x="250" y="288" width="240" height="98" rx="10" fill="#334155"/>
+    <text x="370" y="312" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="600">Allow player to choose</text>
+    <text x="370" y="328" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="600">their language</text>
+    <text x="370" y="346" text-anchor="middle" fill="#cbd5e1" font-size="10">flag picker (scenario has 2+ languages)</text>
+    <!-- decorative flag glyphs -->
+    <g stroke="#0f172a" stroke-width="0.5">
+      <!-- GB -->
+      <rect x="286" y="356" width="24" height="16" fill="#012169"/>
+      <rect x="296" y="356" width="4" height="16" fill="#fff"/>
+      <rect x="286" y="362" width="24" height="4" fill="#fff"/>
+      <!-- FR -->
+      <rect x="318" y="356" width="8" height="16" fill="#0055A4"/>
+      <rect x="326" y="356" width="8" height="16" fill="#fff"/>
+      <rect x="334" y="356" width="8" height="16" fill="#EF4135"/>
+      <!-- DE -->
+      <rect x="350" y="356" width="24" height="5.3" fill="#000"/>
+      <rect x="350" y="361.3" width="24" height="5.3" fill="#DD0000"/>
+      <rect x="350" y="366.6" width="24" height="5.4" fill="#FFCE00"/>
+      <!-- ES -->
+      <rect x="382" y="356" width="24" height="16" fill="#AA151B"/>
+      <rect x="382" y="360" width="24" height="8" fill="#F1BF00"/>
+      <!-- IT -->
+      <rect x="414" y="356" width="8" height="16" fill="#009246"/>
+      <rect x="422" y="356" width="8" height="16" fill="#fff"/>
+      <rect x="430" y="356" width="8" height="16" fill="#CE2B37"/>
+    </g>
+  </g>
+
+  <!-- footnote -->
+  <text x="450" y="430" text-anchor="middle" fill="#64748b" font-size="11">The chosen language is saved on the team — it drives that team's in-game text and first-bip videos.</text>
+  <text x="450" y="448" text-anchor="middle" fill="#64748b" font-size="11">"Reuse cards" is a separate option, outside this section.</text>
+</svg>

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useState } from 'react';
 import type { ReactNode } from 'react';
 import { helpManifest } from '../index';
 
@@ -14,13 +14,32 @@ type HelpContextValue = {
   openDoc: (chapterId: string, anchor?: string) => void;
   /** Open the bundled PDF using the app-specific opener. */
   openPdf: () => void;
-  /** Monotonic counter; DocsShell watches this to consume a pending target. */
+  /** Monotonic counter; DocsShell watches this to consume a pending target within the same provider. */
   targetVersion: number;
   /** DocsShell reads (and clears) the pending deep-link target. */
   consumeTarget: () => DocTarget | null;
 };
 
 const HelpContext = createContext<HelpContextValue | null>(null);
+
+// Pending deep-link target lives in sessionStorage so it SURVIVES navigation between
+// shells with different HelpProvider instances (e.g. studio editor → /admin or /my/help).
+// Using useRef inside one provider would lose the target when the new provider mounts.
+const PENDING_TARGET_KEY = 'taghunter-help.pendingTarget';
+
+function writePending(target: DocTarget): void {
+  try { sessionStorage.setItem(PENDING_TARGET_KEY, JSON.stringify(target)); } catch {}
+}
+function readPending(): DocTarget | null {
+  try {
+    const raw = sessionStorage.getItem(PENDING_TARGET_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as DocTarget;
+  } catch { return null; }
+}
+function clearPending(): void {
+  try { sessionStorage.removeItem(PENDING_TARGET_KEY); } catch {}
+}
 
 export function useHelp(): HelpContextValue {
   const ctx = useContext(HelpContext);
@@ -39,12 +58,11 @@ export function HelpProvider(props: {
   children: ReactNode;
 }): JSX.Element {
   const { audience, navigateToDocs, openPdfFile, assetBase = '/', children } = props;
-  const targetRef = useRef<DocTarget | null>(null);
   const [targetVersion, setTargetVersion] = useState(0);
   const pdf = helpManifest.pdf;
 
   const openDoc = useCallback((chapterId: string, anchor?: string) => {
-    targetRef.current = { chapterId, anchor };
+    writePending({ chapterId, anchor });
     setTargetVersion((v) => v + 1);
     navigateToDocs();
   }, [navigateToDocs]);
@@ -54,8 +72,8 @@ export function HelpProvider(props: {
   }, [pdf, openPdfFile]);
 
   const consumeTarget = useCallback(() => {
-    const t = targetRef.current;
-    targetRef.current = null;
+    const t = readPending();
+    if (t) clearPending();
     return t;
   }, []);
 

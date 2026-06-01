@@ -26,6 +26,16 @@ punched, instead of you adding it by hand — useful for walk-up play.
 The session length, defaulting to 90 minutes. When it elapses the game ends and final
 scores are frozen.
 
+## Language {#launch.language}
+Picks which language the on-site display shows for this session. The list comes from
+the scenario; the default reflects the scenario's primary language and is overridden
+only for this launch.
+
+## Auto-reset page {#launch.auto-reset}
+When on, the runtime display returns to the ready screen automatically after results
+are shown — operators don't need to press a reset key between teams. Off keeps the
+results on screen until manually dismissed.
+
 ## Quick Launch {#launch.quick-launch}
 Saved launch presets let you start a configured game in one tap. With a single preset
 the button launches immediately; with several it opens a picker.

@@ -2,7 +2,15 @@
 // copy images into <app>/public/help-assets/, emit manifest + topic/search indexes
 // + index.ts, and (with --pdf) render the per-app PDF.
 //
-//   node scripts/generate.mjs --app studio|playground --out <appDir> [--pdf] [--locale en]
+//   node scripts/generate.mjs --app studio|playground --out <appDir> [--pdf] [--locale fr]
+//
+// MULTILINGUAL: every locale that has `*.<locale>.md` chapters is emitted, and each
+// locale carries its OWN chapter list — a chapter belongs to a locale when its
+// `*.<locale>.md` file exists. That lets one language be restructured (the French
+// manual) while another keeps its previous, still-valid chapter set, with no
+// duplicates in either sidebar. A locale that has no chapters at all falls back to
+// the pivot set wholesale. The kit resolves the viewer's language at runtime.
+// `--locale` only chooses which locale the optional PDF renders in (default: pivot).
 //
 // All content is co-located with this script, so the repo root is resolved from
 // import.meta.url — no env var needed to find the corpus.
@@ -19,9 +27,10 @@ import { toString as mdToString } from 'mdast-util-to-string';
 import remarkHeadingId from '../kit/remarkHeadingId.js';
 
 const REPO = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
+const PIVOT = 'fr'; // authoring language of the current manual + last-resort fallback
 
 function parseArgs(argv) {
-  const a = { out: process.cwd(), locale: 'en', pdf: false };
+  const a = { out: process.cwd(), locale: PIVOT, pdf: false };
   for (let i = 2; i < argv.length; i++) {
     const k = argv[i];
     if (k === '--app') a.app = argv[++i];
@@ -36,12 +45,37 @@ function parseArgs(argv) {
   return a;
 }
 
-function listChapterFiles(dir, locale) {
-  if (!fs.existsSync(dir)) return [];
-  return fs
-    .readdirSync(dir)
-    .filter((f) => f.endsWith(`.${locale}.md`))
-    .map((f) => path.join(dir, f));
+// Every chapter file for this app (common + app-specific), deduped by base name.
+// A "base" is the filename without its `.<locale>.md` suffix (e.g. "10-types-de-jeux");
+// `locales` is the set of languages that base is authored in. No language is
+// required — a chapter may exist in French only.
+function listChapterBases(app) {
+  const byKey = new Map();
+  for (const dir of [path.join(REPO, 'common'), path.join(REPO, app)]) {
+    if (!fs.existsSync(dir)) continue;
+    for (const f of fs.readdirSync(dir)) {
+      const m = f.match(/^(.+)\.([a-z]{2})\.md$/);
+      if (!m) continue;
+      const [, base, locale] = m;
+      const key = `${dir}|${base}`;
+      if (!byKey.has(key)) byKey.set(key, { dir, base, locales: new Set() });
+      byKey.get(key).locales.add(locale);
+    }
+  }
+  return [...byKey.values()];
+}
+
+// Which locales exist across common + app dirs (any `*.<locale>.md`). `en` first.
+function detectLocales(app) {
+  const set = new Set([PIVOT]);
+  for (const dir of [path.join(REPO, 'common'), path.join(REPO, app)]) {
+    if (!fs.existsSync(dir)) continue;
+    for (const f of fs.readdirSync(dir)) {
+      const m = f.match(/\.([a-z]{2})\.md$/);
+      if (m) set.add(m[1]);
+    }
+  }
+  return [PIVOT, ...[...set].filter((l) => l !== PIVOT).sort()];
 }
 
 const mdProcessor = unified().use(remarkParse).use(remarkGfm).use(remarkHeadingId);
@@ -92,57 +126,110 @@ import manifest from './manifest.json';
 import topicIndex from './topicIndex.json';
 import searchIndex from './searchIndex.json';
 
-const rawModules = import.meta.glob('./chapters/*.md', {
+// Chapter bodies are emitted under ./chapters/<locale>/<id>.md and grouped by locale.
+const rawModules = import.meta.glob('./chapters/*/*.md', {
   query: '?raw', import: 'default', eager: true,
 }) as Record<string, string>;
 
-const chaptersById: Record<string, string> = {};
+const chaptersByLocale: Record<string, Record<string, string>> = {};
 for (const [p, body] of Object.entries(rawModules)) {
-  const id = p.replace(/^.*\\/(.+)\\.md$/, '$1');
-  chaptersById[id] = body as string;
+  const m = p.match(/\\/chapters\\/([^/]+)\\/(.+)\\.md$/);
+  if (!m) continue;
+  const [, locale, id] = m;
+  (chaptersByLocale[locale] ??= {})[id] = body as string;
 }
 
 export type ChapterMeta = {
   id: string; title: string; app: string; audience: string;
   group: string; order: number; summary: string; file: string;
 };
-export type Manifest = { app: string; locale: string; pdf: string | null; chapters: ChapterMeta[] };
+export type Manifest = {
+  app: string; locales: string[]; defaultLocale: string; pdf: string | null;
+  /** Build stamp of the PDF, appended as ?v= so a browser never serves an older copy. */
+  pdfVersion?: string | null;
+  chaptersByLocale: Record<string, ChapterMeta[]>;
+  /** Retired chapter ids that still resolve, per locale: old id → new chapter (+ anchor). */
+  aliasesByLocale?: Record<string, Record<string, { chapter: string; anchor?: string }>>;
+  /** English chapter list (back-compat alias for the default locale). */
+  chapters: ChapterMeta[];
+};
 export type TopicEntry = { blurb: string; chapterId: string; anchor: string; chapterTitle: string };
 export type SearchDoc = { id: string; title: string; group: string; audience: string; headings: string[]; text: string };
 
 export const helpManifest = manifest as Manifest;
-export const helpTopics = topicIndex as Record<string, TopicEntry>;
-export const helpSearchIndex = searchIndex as SearchDoc[];
-export const helpChapters = chaptersById;
+export const helpLocales: string[] = helpManifest.locales;
+export const DEFAULT_LOCALE = helpManifest.defaultLocale;
+
+export const helpTopicsByLocale = topicIndex as Record<string, Record<string, TopicEntry>>;
+export const helpSearchByLocale = searchIndex as Record<string, SearchDoc[]>;
+export const helpChaptersByLocale = chaptersByLocale;
+
+// Normalise any BCP-47 tag ("fr-CA") to a bare, available locale, else the pivot.
+function pickLocale(lang: string | undefined): string {
+  const bare = (lang || '').split('-')[0].toLowerCase();
+  return helpLocales.includes(bare) ? bare : DEFAULT_LOCALE;
+}
+
+/**
+ * Map a chapter id the apps reference to the chapter that now carries it. A retired id
+ * (frontmatter \`aliases:\`) resolves to its new chapter and anchor; anything else is returned as is.
+ */
+export function resolveChapterId(id: string, lang?: string): { chapter: string; anchor?: string } {
+  const loc = pickLocale(lang);
+  const own = helpManifest.chaptersByLocale[loc] ?? [];
+  if (own.some((c) => c.id === id)) return { chapter: id };
+  const a = helpManifest.aliasesByLocale?.[loc]?.[id] ?? helpManifest.aliasesByLocale?.[DEFAULT_LOCALE]?.[id];
+  return a ?? { chapter: id };
+}
+
+/** Field-level topic blurb in the viewer's language (per-key fallback to English). */
+export function resolveTopic(topicId: string, lang?: string): TopicEntry | undefined {
+  const loc = pickLocale(lang);
+  return helpTopicsByLocale[loc]?.[topicId] ?? helpTopicsByLocale[DEFAULT_LOCALE]?.[topicId];
+}
+/** Ordered chapter metas for the docs sidebar in the viewer's language. */
+export function getChapters(lang?: string): ChapterMeta[] {
+  const loc = pickLocale(lang);
+  return helpManifest.chaptersByLocale[loc] ?? helpManifest.chaptersByLocale[DEFAULT_LOCALE] ?? [];
+}
+/** A chapter body (markdown) in the viewer's language, English-fallback. */
+export function getChapter(id: string, lang?: string): string | undefined {
+  const loc = pickLocale(lang);
+  const real = resolveChapterId(id, lang).chapter;
+  return chaptersByLocale[loc]?.[real] ?? chaptersByLocale[DEFAULT_LOCALE]?.[real];
+}
+/** Search docs for the viewer's language, English-fallback. */
+export function getSearch(lang?: string): SearchDoc[] {
+  const loc = pickLocale(lang);
+  return helpSearchByLocale[loc] ?? helpSearchByLocale[DEFAULT_LOCALE] ?? [];
+}
+
+// Back-compat aliases (English / default locale).
+export const helpTopics = helpTopicsByLocale[DEFAULT_LOCALE] ?? {};
+export const helpSearchIndex = helpSearchByLocale[DEFAULT_LOCALE] ?? [];
+export const helpChapters = chaptersByLocale[DEFAULT_LOCALE] ?? {};
 `;
   fs.writeFileSync(path.join(genDir, 'index.ts'), ts);
 }
 
-async function main() {
-  const args = parseArgs(process.argv);
-  const genDir = path.join(args.out, 'src', 'help', '_generated');
-  const chaptersOut = path.join(genDir, 'chapters');
-  const kitOut = path.join(genDir, 'kit');
-  const assetsOut = path.join(args.out, 'public', 'help-assets');
-
-  // clean + recreate generated dirs
-  fs.rmSync(genDir, { recursive: true, force: true });
-  fs.mkdirSync(chaptersOut, { recursive: true });
-
-  const files = [
-    ...listChapterFiles(path.join(REPO, 'common'), args.locale),
-    ...listChapterFiles(path.join(REPO, args.app), args.locale),
-  ];
-  if (files.length === 0) {
-    console.error(`[help] no .${args.locale}.md chapters found for app=${args.app} under ${REPO}`);
-    process.exit(1);
-  }
-
+function buildLocale(app, locale, allBases, assetsOut, chaptersOut) {
   const chapters = [];
+  const aliases = {};
   const topicIndex = {};
   const searchIndex = [];
+  const localeDir = path.join(chaptersOut, locale);
+  fs.mkdirSync(localeDir, { recursive: true });
 
-  for (const file of files) {
+  // A locale carries the chapters it is actually authored in. Only a locale with
+  // nothing at all falls back to the pivot set, so a viewer is never left empty-handed.
+  const own = allBases.filter((b) => b.locales.has(locale));
+  const bases = own.length > 0 ? own : allBases.filter((b) => b.locales.has(PIVOT));
+
+  for (const { dir, base } of bases) {
+    const localeFile = path.join(dir, `${base}.${locale}.md`);
+    const pivotFile = path.join(dir, `${base}.${PIVOT}.md`);
+    const file = fs.existsSync(localeFile) ? localeFile : pivotFile;
+
     const fm = matter(fs.readFileSync(file, 'utf8'));
     const d = fm.data;
     for (const key of ['id', 'title', 'app', 'audience', 'group', 'order']) {
@@ -152,25 +239,90 @@ async function main() {
       }
     }
     const tree = mdProcessor.parse(fm.content);
-    mdProcessor.runSync(tree); // apply remarkHeadingId so heading ids are set
+    mdProcessor.runSync(tree);
+
+    // `aliases: [cards#hardware.cards, statistics]` keeps a retired chapter id working
+    // for the HelpButtons that still name it, pointing at this chapter (and an anchor).
+    for (const entry of [].concat(d.aliases || [])) {
+      const [oldId, anchor] = String(entry).split('#');
+      aliases[oldId] = anchor ? { chapter: d.id, anchor } : { chapter: d.id };
+    }
 
     Object.assign(topicIndex, extractTopics(tree, d));
     searchIndex.push({
       id: d.id, title: d.title, group: d.group, audience: d.audience,
       headings: collectHeadings(tree), text: mdToString(tree),
     });
+    // Every locale may reference images the others don't; copying is idempotent.
     copyImages(tree, path.dirname(file), assetsOut);
 
-    fs.writeFileSync(path.join(chaptersOut, `${d.id}.md`), fm.content);
+    fs.writeFileSync(path.join(localeDir, `${d.id}.md`), fm.content);
     chapters.push({
       id: d.id, title: d.title, app: d.app, audience: d.audience,
       group: d.group, order: Number(d.order), summary: d.summary || '',
-      file: `chapters/${d.id}.md`,
+      file: `chapters/${locale}/${d.id}.md`,
     });
   }
 
-  // Global order drives sequence; the sidebar groups by `group` in first-appearance order.
   chapters.sort((a, b) => a.order - b.order);
+  for (const [oldId, target] of Object.entries(aliases)) {
+    if (chapters.some((c) => c.id === oldId)) {
+      console.error(`[help] ${locale}: alias "${oldId}" collides with a real chapter id`);
+      process.exit(1);
+    }
+    if (target.anchor && topicIndex[target.anchor]?.chapterId !== target.chapter) {
+      console.error(`[help] ${locale}: alias "${oldId}" -> ${target.chapter}#${target.anchor}: no such heading in that chapter`);
+      process.exit(1);
+    }
+  }
+  return { chapters, aliases, topicIndex, searchIndex };
+}
+
+// Every `doc:<chapter>#<topic>` link must land on a chapter of the same locale and, when it
+// names a topic, on that topic's heading; otherwise the docs page and the PDF jump nowhere.
+function checkDocLinks(locale, chapters, aliases, topicIndex, chaptersOut) {
+  const ids = new Set(chapters.map((c) => c.id));
+  const broken = [];
+  for (const c of chapters) {
+    const body = fs.readFileSync(path.join(chaptersOut, locale, `${c.id}.md`), 'utf8');
+    for (const [, linked, anchor] of body.matchAll(/\]\(doc:([^)#\s]*)(?:#([^)\s]*))?\)/g)) {
+      const chapter = aliases[linked]?.chapter ?? linked;
+      if (!ids.has(chapter)) broken.push(`${c.id} -> doc:${chapter} (no such chapter)`);
+      else if (anchor && topicIndex[anchor]?.chapterId !== chapter) broken.push(`${c.id} -> doc:${chapter}#${anchor} (no such topic in that chapter)`);
+    }
+  }
+  if (broken.length) console.warn(`[help] ${locale}: ${broken.length} broken doc: link(s)\n  ${broken.join('\n  ')}`);
+}
+
+async function main() {
+  const args = parseArgs(process.argv);
+  const genDir = path.join(args.out, 'src', 'help', '_generated');
+  const chaptersOut = path.join(genDir, 'chapters');
+  const kitOut = path.join(genDir, 'kit');
+  const assetsOut = path.join(args.out, 'public', 'help-assets');
+
+  fs.rmSync(genDir, { recursive: true, force: true });
+  fs.mkdirSync(chaptersOut, { recursive: true });
+
+  const bases = listChapterBases(args.app);
+  if (bases.length === 0) {
+    console.error(`[help] no chapter files found for app=${args.app} under ${REPO}`);
+    process.exit(1);
+  }
+  const locales = detectLocales(args.app);
+
+  const chaptersByLocale = {};
+  const topicIndexByLocale = {};
+  const searchByLocale = {};
+  const aliasesByLocale = {};
+  for (const locale of locales) {
+    const { chapters, aliases, topicIndex, searchIndex } = buildLocale(args.app, locale, bases, assetsOut, chaptersOut);
+    chaptersByLocale[locale] = chapters;
+    aliasesByLocale[locale] = aliases;
+    topicIndexByLocale[locale] = topicIndex;
+    searchByLocale[locale] = searchIndex;
+    checkDocLinks(locale, chapters, aliases, topicIndex, chaptersOut);
+  }
 
   // copy the shared kit verbatim
   fs.cpSync(path.join(REPO, 'kit'), kitOut, { recursive: true });
@@ -178,19 +330,31 @@ async function main() {
   let pdf = null;
   if (args.pdf) {
     const { renderPdf } = await import('./render-pdf.mjs');
-    const ordered = chapters.map((c) => ({ ...c, body: fs.readFileSync(path.join(chaptersOut, `${c.id}.md`), 'utf8') }));
+    const locale = locales.includes(args.locale) ? args.locale : PIVOT;
+    const metas = chaptersByLocale[locale];
+    const ordered = metas.map((c) => ({ ...c, body: fs.readFileSync(path.join(chaptersOut, locale, `${c.id}.md`), 'utf8') }));
     const pdfPath = path.join(args.out, 'public', `${args.app}-help.pdf`);
-    const ok = await renderPdf({ app: args.app, chapters: ordered, outFile: pdfPath, assetsDir: assetsOut });
+    const ok = await renderPdf({ app: args.app, chapters: ordered, outFile: pdfPath, assetsDir: assetsOut, locale });
     pdf = ok ? `${args.app}-help.pdf` : null;
   }
 
-  fs.writeFileSync(path.join(genDir, 'manifest.json'),
-    JSON.stringify({ app: args.app, locale: args.locale, pdf, chapters }, null, 2));
-  fs.writeFileSync(path.join(genDir, 'topicIndex.json'), JSON.stringify(topicIndex, null, 2));
-  fs.writeFileSync(path.join(genDir, 'searchIndex.json'), JSON.stringify(searchIndex, null, 2));
+  fs.writeFileSync(path.join(genDir, 'manifest.json'), JSON.stringify({
+    app: args.app,
+    locales,
+    defaultLocale: PIVOT,
+    pdf,
+    pdfVersion: pdf ? new Date().toISOString().replace(/\D/g, '').slice(0, 14) : null,
+    chaptersByLocale,
+    aliasesByLocale,
+    chapters: chaptersByLocale[PIVOT], // back-compat alias
+  }, null, 2));
+  fs.writeFileSync(path.join(genDir, 'topicIndex.json'), JSON.stringify(topicIndexByLocale, null, 2));
+  fs.writeFileSync(path.join(genDir, 'searchIndex.json'), JSON.stringify(searchByLocale, null, 2));
   emitIndexTs(genDir);
 
-  console.log(`[help] ${args.app}: ${chapters.length} chapters, ${Object.keys(topicIndex).length} topics${pdf ? ', PDF ✓' : ''} → ${genDir}`);
+  const counts = locales.map((l) => `${l}:${chaptersByLocale[l].length}`).join(' ');
+  console.log(`[help] ${args.app}: chapters per locale [${counts}], ` +
+    `${Object.keys(topicIndexByLocale[PIVOT]).length} ${PIVOT} topics${pdf ? ', PDF ✓' : ''} → ${genDir}`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

@@ -1,7 +1,8 @@
 import { HelpCircle } from 'lucide-react';
 import { Popover } from './Popover';
 import { useHelp } from './HelpProvider';
-import { helpTopics } from '../index';
+import { resolveTopic } from '../index';
+import { kitLabel } from './strings';
 
 /**
  * Field-level help. Renders a small "?" that opens a popover with the topic's blurb
@@ -11,8 +12,8 @@ import { helpTopics } from '../index';
  */
 export function HelpDot(props: { topic: string; align?: 'left' | 'right'; className?: string }): JSX.Element | null {
   const { topic, align, className } = props;
-  const { openDoc } = useHelp();
-  const entry = helpTopics[topic];
+  const { openDoc, lang } = useHelp();
+  const entry = resolveTopic(topic, lang);
 
   if (!entry) {
     if (import.meta.env.DEV) console.warn(`[help] <HelpDot topic="${topic}"> has no matching topic in the corpus`);
@@ -25,7 +26,7 @@ export function HelpDot(props: { topic: string; align?: 'left' | 'right'; classN
       trigger={(open) => (
         <button
           type="button"
-          aria-label="Help"
+          aria-label={kitLabel(lang, 'help')}
           className={`inline-flex items-center justify-center text-slate-400 hover:text-slate-600 align-middle
             ${open ? 'text-slate-600' : ''} ${className ?? ''}`}
         >
@@ -41,7 +42,7 @@ export function HelpDot(props: { topic: string; align?: 'left' | 'right'; classN
             onClick={() => { close(); openDoc(entry.chapterId, entry.anchor); }}
             className="mt-2 text-sm font-medium text-blue-600 hover:text-blue-700"
           >
-            Open full docs →
+            {kitLabel(lang, 'openFullDocs')}
           </button>
         </div>
       )}

@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import MiniSearch from 'minisearch';
 import { BookOpen, FileDown, Menu, Search, X } from 'lucide-react';
-import { helpChapters, helpManifest, helpSearchIndex } from '../index';
+import { getChapter, getChapters, getSearch, helpManifest } from '../index';
 import type { ChapterMeta } from '../index';
 import { audienceVisible, useHelp } from './HelpProvider';
 import { Markdown } from './Markdown';
+import { kitLabel } from './strings';
 
 type Group = { name: string; chapters: ChapterMeta[] };
 
@@ -14,10 +15,13 @@ export function DocsShell(): JSX.Element {
   const pendingAnchor = useRef<string | undefined>(undefined);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [query, setQuery] = useState('');
+  // Bumped on every consumed deep link, so a link to a heading of the chapter already on
+  // screen still scrolls (selectedId alone would not change, and the effect would not run).
+  const [jumpNonce, setJumpNonce] = useState(0);
 
   const visible = useMemo(
-    () => helpManifest.chapters.filter((c) => audienceVisible(c.audience, help.audience)),
-    [help.audience],
+    () => getChapters(help.lang).filter((c) => audienceVisible(c.audience, help.audience)),
+    [help.audience, help.lang],
   );
 
   const groups = useMemo(() => {
@@ -39,9 +43,9 @@ export function DocsShell(): JSX.Element {
       searchOptions: { boost: { title: 3, headings: 2 }, prefix: true, fuzzy: 0.2 },
     });
     const ids = new Set(visible.map((c) => c.id));
-    ms.addAll(helpSearchIndex.filter((d) => ids.has(d.id)).map((d) => ({ ...d, headings: d.headings.join(' ') })));
+    ms.addAll(getSearch(help.lang).filter((d) => ids.has(d.id)).map((d) => ({ ...d, headings: d.headings.join(' ') })));
     return ms;
-  }, [visible]);
+  }, [visible, help.lang]);
 
   const results = query.trim() ? mini.search(query.trim()).slice(0, 8) : [];
 
@@ -53,6 +57,7 @@ export function DocsShell(): JSX.Element {
       setSelectedId(t.chapterId);
       pendingAnchor.current = t.anchor;
       setMobileOpen(false);
+      setJumpNonce((n) => n + 1);
     }
   }, [help.targetVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -67,7 +72,7 @@ export function DocsShell(): JSX.Element {
       }
     }, 0);
     return () => clearTimeout(id);
-  }, [selectedId]);
+  }, [selectedId, jumpNonce]);
 
   function select(id: string) {
     pendingAnchor.current = undefined;
@@ -83,7 +88,7 @@ export function DocsShell(): JSX.Element {
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search help…"
+          placeholder={kitLabel(help.lang, 'searchPlaceholder')}
           className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm outline-none focus:border-slate-400"
         />
         {results.length > 0 && (
@@ -125,7 +130,7 @@ export function DocsShell(): JSX.Element {
           onClick={help.openPdf}
           className="m-3 flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
         >
-          <FileDown className="h-4 w-4" /> Open PDF
+          <FileDown className="h-4 w-4" /> {kitLabel(help.lang, 'openPdf')}
         </button>
       )}
     </div>
@@ -139,18 +144,18 @@ export function DocsShell(): JSX.Element {
           {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
         </button>
         <BookOpen className="h-4 w-4 text-slate-500" />
-        <span className="text-sm font-medium text-slate-700">Help</span>
+        <span className="text-sm font-medium text-slate-700">{kitLabel(help.lang, 'help')}</span>
       </div>
 
       <div className="flex min-h-0 flex-1">
         <div className={`${mobileOpen ? 'block' : 'hidden'} md:block`}>{sidebar}</div>
         <div ref={contentRef} className="min-w-0 flex-1 overflow-y-auto px-6 py-6 md:px-10">
-          {selectedId && helpChapters[selectedId] ? (
+          {selectedId && getChapter(selectedId, help.lang) ? (
             <div className="mx-auto max-w-3xl">
-              <Markdown source={helpChapters[selectedId]} />
+              <Markdown source={getChapter(selectedId, help.lang)!} />
             </div>
           ) : (
-            <p className="text-slate-500">No help chapters are available for your account.</p>
+            <p className="text-slate-500">{kitLabel(help.lang, 'noChapters')}</p>
           )}
         </div>
       </div>

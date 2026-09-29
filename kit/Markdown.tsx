@@ -1,8 +1,15 @@
-import ReactMarkdown from 'react-markdown';
+import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeSlug from 'rehype-slug';
 import remarkHeadingId from './remarkHeadingId.js';
 import { useHelp } from './HelpProvider';
+
+// react-markdown's default sanitizer drops unknown schemes, which turned every `doc:` link's
+// href into "" (= the current page, e.g. /admin, once copied out of the app). Keep `doc:` so
+// the link renderer below can map it to a real in-page anchor.
+function urlTransform(url: string): string {
+  return url.startsWith('doc:') ? url : defaultUrlTransform(url);
+}
 
 // Self-contained prose styling (no @tailwindcss/typography dependency in either app).
 export function Markdown({ source }: { source: string }): JSX.Element {
@@ -12,6 +19,7 @@ export function Markdown({ source }: { source: string }): JSX.Element {
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkHeadingId]}
         rehypePlugins={[rehypeSlug]}
+        urlTransform={urlTransform}
         components={{
           h1: ({ children, ...p }) => <h1 className="text-2xl font-bold text-slate-900 mt-2 mb-4 scroll-mt-20" {...p}>{children}</h1>,
           h2: ({ children, ...p }) => <h2 className="text-xl font-semibold text-slate-900 mt-8 mb-3 scroll-mt-20" {...p}>{children}</h2>,
@@ -31,7 +39,7 @@ export function Markdown({ source }: { source: string }): JSX.Element {
             if (href?.startsWith('doc:')) {
               const [chapterId, anchor] = href.slice(4).split('#');
               return (
-                <a href={href} className="text-blue-600 hover:underline"
+                <a href={`#${anchor || chapterId}`} className="text-blue-600 hover:underline"
                   onClick={(e) => { e.preventDefault(); openDoc(chapterId, anchor); }}>
                   {children}
                 </a>

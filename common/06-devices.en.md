@@ -25,6 +25,25 @@ appear in **My Devices** and can receive launch and control commands. Pairing is
 remembered locally, so a paired device reconnects automatically next time both come
 online on the same network.
 
+## Hotspot vs. router {#devices.router-pairing}
+The mother can create the local network two ways. The **hotspot** turns the mother's
+own machine into the Wi-Fi access point — easiest to set up, but range is limited by
+that machine's radio (roughly a single room, less through walls) and it handles only a
+handful of devices.
+
+An **external router** is the better choice for larger areas or many teams: far more
+range and wall penetration, and many more simultaneous devices. The networking is
+identical once everyone is connected — the app doesn't care who provides the Wi-Fi, so
+pairing and launching work exactly the same. Pick **External router** under
+Settings → Devices → Host, then connect the mother *and* every team device to that
+router's Wi-Fi (the app shows a join QR you can scan). Note the app does not join the
+router for you — choose its network in your operating system's Wi-Fi settings.
+
+One setting trips people up: **AP isolation** (sometimes "client isolation" or "guest
+mode"). It stops devices on the router from seeing each other, which silently blocks
+discovery and pairing. Turn it off, keep everyone on the same (non-guest) network name,
+and prefer 2.4 GHz for range or 5 GHz for speed at shorter distance.
+
 ## Managing paired devices {#devices.manage}
 The Devices list shows each device's name, pairing status, and last-seen time. From
 there you can rename a device, deregister it (so it forgets the pairing and stops

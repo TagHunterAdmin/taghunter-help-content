@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useState } from 'react';
 import type { ReactNode } from 'react';
-import { helpManifest } from '../index';
+import { helpManifest, resolveChapterId } from '../index';
 
 // Who is viewing — drives which chapters are visible in the docs page.
 export type Audience = 'client' | 'admin' | 'operator';
@@ -10,6 +10,8 @@ type HelpContextValue = {
   audience: Audience;
   assetBase: string;
   pdf: string | null;
+  /** Viewer UI language (bare code, e.g. 'fr') — drives which locale's help content renders. */
+  lang: string;
   /** Open the docs page at a chapter (optionally an anchor). App routing is supplied via props. */
   openDoc: (chapterId: string, anchor?: string) => void;
   /** Open the bundled PDF using the app-specific opener. */
@@ -55,17 +57,21 @@ export function HelpProvider(props: {
   openPdfFile: (pdf: string) => void;
   /** URL prefix for bundled images: '/' in studio, '' in playground. */
   assetBase?: string;
+  /** Viewer UI language (e.g. i18next's `language`). Selects the help locale; defaults to 'en'. */
+  lang?: string;
   children: ReactNode;
 }): JSX.Element {
-  const { audience, navigateToDocs, openPdfFile, assetBase = '/', children } = props;
+  const { audience, navigateToDocs, openPdfFile, assetBase = '/', lang = 'en', children } = props;
   const [targetVersion, setTargetVersion] = useState(0);
   const pdf = helpManifest.pdf;
 
   const openDoc = useCallback((chapterId: string, anchor?: string) => {
-    writePending({ chapterId, anchor });
+    // A retired chapter id (e.g. "cards") lands on the chapter that now holds it.
+    const target = resolveChapterId(chapterId, lang);
+    writePending({ chapterId: target.chapter, anchor: anchor ?? target.anchor });
     setTargetVersion((v) => v + 1);
     navigateToDocs();
-  }, [navigateToDocs]);
+  }, [navigateToDocs, lang]);
 
   const openPdf = useCallback(() => {
     if (pdf) openPdfFile(pdf);
@@ -78,7 +84,7 @@ export function HelpProvider(props: {
   }, []);
 
   return (
-    <HelpContext.Provider value={{ audience, assetBase, pdf, openDoc, openPdf, targetVersion, consumeTarget }}>
+    <HelpContext.Provider value={{ audience, assetBase, pdf, lang, openDoc, openPdf, targetVersion, consumeTarget }}>
       {children}
     </HelpContext.Provider>
   );

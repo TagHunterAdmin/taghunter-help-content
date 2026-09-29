@@ -5,7 +5,7 @@ app: common
 audience: all
 group: Concepts
 order: 20
-summary: The three game types — Mystery, TagQuest and Tracks — and when to use each.
+summary: The three game types — Mystery, Quest and Tracks — and when to use each.
 ---
 
 # Game types
@@ -17,7 +17,7 @@ matching runtime.
 Teams solve enigmas by punching the right cards. Each enigma maps to a pattern of
 expected punches; a team's standing is recomputed from its punches against that pattern.
 
-## TagQuest {#concepts.tagquest}
+## Quest {#concepts.tagquest}
 A quest-completion game: teams punch cards to complete quests. Completing a quest can
 reveal a full image and play a sound, then the display resets after a configurable hold.
 
